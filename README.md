@@ -4,6 +4,8 @@ Ejecutar la aplicación
 
 `npm run dev`
 
+Manual de búsqueda por distancia: [MANUAL_BUSQUEDA_POR_DISTANCIA.md](./MANUAL_BUSQUEDA_POR_DISTANCIA.md)
+
 Pruebas, abrir cypress
 
 `npx cypress open`

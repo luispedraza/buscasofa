@@ -47,3 +47,88 @@ describe('Visualización de precios de combustibles en gasolineras españolas', 
     cy.wait('@getFuelPrices');
   });
 });
+
+describe('Búsqueda de gasolineras por distancia', () => {
+  it('combina el radio con los filtros de provincia, ciudad y combustible', () => {
+    const nearbyStation = {
+      IDEESS: 'nearby',
+      'Rótulo': 'Gasolinera cercana',
+      'Dirección': 'Calle 1',
+      Provincia: 'ALBACETE',
+      Municipio: 'Abengibre',
+      'Latitud': '39,211417',
+      'Longitud (WGS84)': '-1,539167',
+      'Precio Gasoleo A': '1,339',
+      'Precio Gasolina 95 E5': '1,399',
+    };
+    const distantStation = {
+      ...nearbyStation,
+      IDEESS: 'distant',
+      'Rótulo': 'Gasolinera lejana',
+      'Latitud': '40,000000',
+      'Longitud (WGS84)': '-3,000000',
+    };
+
+    cy.intercept('GET', '**/EstacionesTerrestres/**', {
+      body: { ListaEESSPrecio: [nearbyStation, distantStation] },
+    }).as('getFuelPrices');
+    cy.visit('/lista', {
+      onBeforeLoad(win) {
+        cy.stub(win.navigator.geolocation, 'getCurrentPosition').callsFake(callback => {
+          callback({
+            coords: { latitude: 39.211417, longitude: -1.539167 },
+          });
+        });
+      },
+    });
+    cy.wait('@getFuelPrices');
+
+    cy.get('.fuel-filters select').eq(0).select('ALBACETE');
+    cy.get('.fuel-filters select').eq(1).select('Abengibre');
+    cy.get('.fuel-filters select').eq(2).select('Precio Gasoleo A');
+    cy.get('[aria-label="Distancia en kilómetros"]').select('5');
+
+    cy.get('tbody tr').should('have.length', 1);
+    cy.contains('td', 'Gasolinera cercana').should('exist');
+    cy.contains('td', 'Gasolinera lejana').should('not.exist');
+  });
+
+  it('permite medir la distancia desde la ciudad seleccionada sin usar la ubicación del dispositivo', () => {
+    const nearbyStations = [1, 2, 3].map(index => ({
+      IDEESS: `nearby-${index}`,
+      'Rótulo': `Gasolinera cercana ${index}`,
+      'Dirección': 'Calle 1',
+      Provincia: 'SEVILLA',
+      Municipio: 'Santiponce',
+      'Latitud': '37,435000',
+      'Longitud (WGS84)': '-6,045000',
+      'Precio Gasoleo A': '1,339',
+      'Precio Gasolina 95 E5': '1,399',
+    }));
+    const distantStation = {
+      ...nearbyStations[0],
+      IDEESS: 'distant',
+      'Rótulo': 'Gasolinera lejana',
+      'Longitud (WGS84)': '-5,900000',
+    };
+
+    cy.intercept('GET', '**/EstacionesTerrestres/**', {
+      body: { ListaEESSPrecio: [...nearbyStations, distantStation] },
+    }).as('getFuelPrices');
+    cy.visit('/lista', {
+      onBeforeLoad(win) {
+        cy.stub(win.navigator.geolocation, 'getCurrentPosition').as('getCurrentPosition');
+      },
+    });
+    cy.wait('@getFuelPrices');
+
+    cy.get('.fuel-filters select').eq(0).select('SEVILLA');
+    cy.get('.fuel-filters select').eq(1).select('Santiponce');
+    cy.get('[aria-label="Centro de la distancia"]').select('city');
+    cy.get('[aria-label="Distancia en kilómetros"]').select('5');
+
+    cy.get('tbody tr').should('have.length', 3);
+    cy.contains('td', 'Gasolinera lejana').should('not.exist');
+    cy.get('@getCurrentPosition').should('not.have.been.called');
+  });
+});
