@@ -2,8 +2,16 @@ import React, { useEffect, useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import FuelFilters from './FuelFilters';
 import './FuelTable.css';
+import { getDistanceKm } from '../apis/utils';
 
 const PAGE_SIZE = 20;
+
+type DistanceOrigin = 'location' | 'city';
+
+function parseCoordinate(value: unknown) {
+  const coordinate = Number.parseFloat(String(value ?? '').replace(',', '.'));
+  return Number.isFinite(coordinate) ? coordinate : null;
+}
 
 const FuelTable = ({ stations }) => {
 
@@ -11,6 +19,10 @@ const FuelTable = ({ stations }) => {
   const [selectedProvince, setSelectedProvince] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
   const [selectedFuel, setSelectedFuel] = useState('');
+  const [selectedRadius, setSelectedRadius] = useState<number | ''>('');
+  const [distanceOrigin, setDistanceOrigin] = useState<DistanceOrigin>('location');
+  const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
+  const [locationError, setLocationError] = useState('');
 
   // Orden
   const [sortField, setSortField] = useState<string>('Precio Gasoleo A');
@@ -37,6 +49,119 @@ const FuelTable = ({ stations }) => {
     [stations, selectedProvince]
   );
 
+  const cityCenter = useMemo<[number, number] | null>(() => {
+    if (!selectedCity) return null;
+    const cityStations = stations.filter(station =>
+      station.Municipio === selectedCity
+      && (!selectedProvince || station.Provincia === selectedProvince)
+    );
+    let latitudeSum = 0;
+    let longitudeSum = 0;
+    let coordinateCount = 0;
+
+    cityStations.forEach(station => {
+      const latitude = parseCoordinate(station['Latitud']);
+      const longitude = parseCoordinate(station['Longitud (WGS84)']);
+      if (latitude !== null && longitude !== null) {
+        latitudeSum += latitude;
+        longitudeSum += longitude;
+        coordinateCount += 1;
+      }
+    });
+
+    return coordinateCount
+      ? [latitudeSum / coordinateCount, longitudeSum / coordinateCount]
+      : null;
+  }, [stations, selectedCity, selectedProvince]);
+
+  const requestUserLocation = (radius: number) => {
+    if (!navigator.geolocation) {
+      setSelectedRadius('');
+      setLocationError('Tu navegador no permite obtener la ubicación.');
+      return;
+    }
+
+    navigator.geolocation.getCurrentPosition(
+      position => {
+        setUserLocation([position.coords.latitude, position.coords.longitude]);
+        setSelectedRadius(radius);
+        setLocationError('');
+      },
+      () => {
+        setSelectedRadius('');
+        setLocationError('No se pudo obtener tu ubicación. Comprueba los permisos e inténtalo de nuevo.');
+      }
+    );
+  };
+
+  const handleRadiusChange = (value: string) => {
+    if (!value) {
+      setSelectedRadius('');
+      setLocationError('');
+      return;
+    }
+
+    const radius = Number(value);
+    if (distanceOrigin === 'city') {
+      if (!cityCenter) {
+        setSelectedRadius('');
+        setLocationError('No hay coordenadas disponibles para la ciudad seleccionada.');
+        return;
+      }
+      setSelectedRadius(radius);
+      setLocationError('');
+      return;
+    }
+
+    if (userLocation) {
+      setSelectedRadius(radius);
+      setLocationError('');
+      return;
+    }
+    requestUserLocation(radius);
+  };
+
+  const handleDistanceOriginChange = (origin: DistanceOrigin) => {
+    setDistanceOrigin(origin);
+    if (selectedRadius === '') {
+      setLocationError('');
+      return;
+    }
+
+    if (origin === 'city') {
+      if (!cityCenter) {
+        setSelectedRadius('');
+        setLocationError('Selecciona una ciudad con coordenadas para medir la distancia desde ella.');
+        return;
+      }
+      setLocationError('');
+      return;
+    }
+
+    if (userLocation) {
+      setLocationError('');
+      return;
+    }
+    requestUserLocation(selectedRadius);
+  };
+
+  const handleProvinceChange = (province: string) => {
+    setSelectedProvince(province);
+    setSelectedCity('');
+    if (distanceOrigin === 'city') {
+      setSelectedRadius('');
+      setLocationError('');
+    }
+  };
+
+  const handleCityChange = (city: string) => {
+    setSelectedCity(city);
+    if (!city && distanceOrigin === 'city') {
+      setSelectedRadius('');
+      setLocationError('');
+    }
+  };
+
   // Filtrado
   const filteredStations = useMemo(() => {
     return stations.filter(station => {
@@ -45,9 +170,19 @@ const FuelTable = ({ stations }) => {
       const matchFuel =
         !selectedFuel ||
         (station[selectedFuel] && station[selectedFuel].replace(',', '.') !== '' && station[selectedFuel] !== '-');
-      return matchProvince && matchCity && matchFuel;
+      let matchRadius = true;
+      if (selectedRadius !== '') {
+        const latitude = parseCoordinate(station['Latitud']);
+        const longitude = parseCoordinate(station['Longitud (WGS84)']);
+        const center = distanceOrigin === 'city' ? cityCenter : userLocation;
+        matchRadius = center !== null
+          && latitude !== null
+          && longitude !== null
+          && getDistanceKm(center[0], center[1], latitude, longitude) <= selectedRadius;
+      }
+      return matchProvince && matchCity && matchFuel && matchRadius;
     });
-  }, [stations, selectedProvince, selectedCity, selectedFuel]);
+  }, [stations, selectedProvince, selectedCity, selectedFuel, selectedRadius, distanceOrigin, cityCenter, userLocation]);
 
   // Ordenación
   const sortedStations = useMemo(() => {
@@ -79,7 +214,7 @@ const FuelTable = ({ stations }) => {
   // Reset página al cambiar filtros
   useEffect(() => {
     setCurrentPage(1);
-  }, [selectedProvince, selectedCity, selectedFuel]);
+  }, [selectedProvince, selectedCity, selectedFuel, selectedRadius]);
 
 
   return (
@@ -91,10 +226,15 @@ const FuelTable = ({ stations }) => {
         selectedProvince={selectedProvince}
         selectedCity={selectedCity}
         selectedFuel={selectedFuel}
-        onProvinceChange={setSelectedProvince}
-        onCityChange={setSelectedCity}
+        selectedRadius={selectedRadius}
+        distanceOrigin={distanceOrigin}
+        onProvinceChange={handleProvinceChange}
+        onCityChange={handleCityChange}
         onFuelChange={setSelectedFuel}
+        onRadiusChange={handleRadiusChange}
+        onDistanceOriginChange={handleDistanceOriginChange}
       />
+      {locationError && <p role="alert">{locationError}</p>}
       <table className="fuel-table">
         <thead>
           <tr>
