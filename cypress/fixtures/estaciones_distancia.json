@@ -1,0 +1,37 @@
+{
+  "ListaEESSPrecio": [
+    {
+      "IDEESS": "1",
+      "Rótulo": "Estación del centro",
+      "Dirección": "Calle de prueba 1",
+      "Provincia": "SEVILLA",
+      "Municipio": "Santiponce",
+      "Latitud": "37,435",
+      "Longitud (WGS84)": "-6,045",
+      "Precio Gasoleo A": "1,400",
+      "Precio Gasolina 95 E5": "1,500"
+    },
+    {
+      "IDEESS": "2",
+      "Rótulo": "Estación vecina",
+      "Dirección": "Calle de prueba 2",
+      "Provincia": "SEVILLA",
+      "Municipio": "Camas",
+      "Latitud": "37,415",
+      "Longitud (WGS84)": "-6,045",
+      "Precio Gasoleo A": "1,400",
+      "Precio Gasolina 95 E5": "1,500"
+    },
+    {
+      "IDEESS": "3",
+      "Rótulo": "Estación fuera del radio",
+      "Dirección": "Calle de prueba 3",
+      "Provincia": "SEVILLA",
+      "Municipio": "Sevilla",
+      "Latitud": "37,365",
+      "Longitud (WGS84)": "-6,045",
+      "Precio Gasoleo A": "1,400",
+      "Precio Gasolina 95 E5": "1,500"
+    }
+  ]
+}
